@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-29
+
 ### Fixed
 
 - Tool-result pruning now fits its notice inside `max_result_chars` (Unicode graphemes). Small limits no longer duplicate content, report negative omissions or grow the transcript on repeated requests.
@@ -4221,7 +4223,8 @@ Initial public release with multi-provider LLM support:
 - ReAct agent implementation
 
 <!-- Version comparison links -->
-[Unreleased]: https://github.com/nyo16/nous/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/nyo16/nous/compare/v0.27.1...HEAD
+[0.27.1]: https://github.com/nyo16/nous/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/nyo16/nous/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/nyo16/nous/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/nyo16/nous/compare/v0.24.0...v0.25.0

@@ -30,7 +30,7 @@ IO.puts(reply.output)
 With Elixir 1.18+ and OTP 27+, add the latest stable release to `deps/0` in `mix.exs`:
 
 ```elixir
-{:nous, "~> 0.27.0"}
+{:nous, "~> 0.27.1"}
 ```
 
 Run `mix deps.get`, set `OPENAI_API_KEY` and start `iex -S mix`. To run locally instead, start Ollama with `qwen3` and replace `"openai:gpt-4o-mini"` with `"ollama:qwen3"`.
