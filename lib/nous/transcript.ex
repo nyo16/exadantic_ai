@@ -61,13 +61,9 @@ defmodule Nous.Transcript do
 
   alias Nous.Message
 
-  # Pruning budget. 8 KiB is roughly two pages of output — past that a tool
-  # result is almost always a dump, and the head/tail split (4:1, matching
-  # where signal sits in logs and file reads) preserves what a model needs
-  # to decide what to do next.
+  # Graphemes, not bytes. Retain at most the usual 4096:1024 split.
   @default_max_result_chars 8192
-  @prune_head_chars 4096
-  @prune_tail_chars 1024
+  @max_excerpt_chars 5120
 
   @doc """
   Compacts a message list by keeping the last `keep_last` messages.
@@ -149,9 +145,10 @@ defmodule Nous.Transcript do
   A single tool result — a 1 MB file read, a wide `SELECT`, a verbose build
   log — can dominate a context window and is re-sent on every subsequent
   turn. This rewrites the content of any `:tool` message whose text exceeds
-  `max_result_chars`, keeping the head and tail (where the useful signal
-  almost always is) and replacing the middle with a marker naming how many
-  bytes were dropped.
+  `max_result_chars` graphemes (`String.length/1`). This is a per-result
+  ceiling including the marker, not a byte or token limit. Retains the head
+  and tail around a count of the omitted bytes. If even the marker and one
+  grapheme at each end cannot fit, returns up to three dots instead.
 
   Structural guarantees, relied on by callers that split conversations:
 
@@ -186,7 +183,7 @@ defmodule Nous.Transcript do
   # Only the edits need to be logged. Track the change in text size as we
   # go so the budget check does not have to measure the transcript twice.
   @spec pruning_edits([Message.t()], pos_integer()) ::
-          {[{non_neg_integer(), Message.t()}], integer()}
+          {[{non_neg_integer(), Message.t()}], non_neg_integer()}
   def pruning_edits(messages, max_chars) when is_integer(max_chars) and max_chars > 0 do
     {edits, saved, _index} =
       Enum.reduce(messages, {[], 0, 0}, fn msg, {edits, saved, index} ->
@@ -209,7 +206,7 @@ defmodule Nous.Transcript do
   defp prune_message(%Message{role: :tool, content: content} = msg, max_result_chars)
        when is_binary(content) do
     if oversized?(content, max_result_chars) do
-      %{msg | content: truncate_middle(content)}
+      %{msg | content: truncate_middle(content, max_result_chars)}
     else
       msg
     end
@@ -224,15 +221,24 @@ defmodule Nous.Transcript do
     byte_size(content) > max_result_chars and String.length(content) > max_result_chars
   end
 
-  defp truncate_middle(content) do
-    head = String.slice(content, 0, @prune_head_chars)
-    tail = String.slice(content, -@prune_tail_chars, @prune_tail_chars)
-    dropped = byte_size(content) - byte_size(head) - byte_size(tail)
+  defp truncate_middle(content, limit) do
+    # Reserve the longest possible marker before slicing. It is printable
+    # ASCII, so it costs the same in graphemes, bytes and JSON string bytes.
+    # An oversized input loses at least one more grapheme than that cost.
+    size = byte_size(content)
+    keep = min(@max_excerpt_chars, limit - byte_size(marker(size)))
 
-    head <>
-      "\n\n[... #{dropped} bytes elided by transcript pruning; kept #{@prune_head_chars} leading" <>
-      " and #{@prune_tail_chars} trailing characters ...]\n\n" <> tail
+    if keep < 2 do
+      String.duplicate(".", min(3, limit))
+    else
+      tail_chars = max(1, div(keep, 5))
+      head = String.slice(content, 0, keep - tail_chars)
+      tail = String.slice(content, -tail_chars, tail_chars)
+      head <> marker(size - byte_size(head) - byte_size(tail)) <> tail
+    end
   end
+
+  defp marker(bytes), do: "[... #{bytes} bytes elided by transcript pruning ...]"
 
   @doc """
   Automatically compacts messages when a trigger condition is met.

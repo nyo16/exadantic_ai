@@ -109,6 +109,61 @@ defmodule Nous.TranscriptTest do
       assert pruned.content =~ "bytes elided by transcript pruning"
     end
 
+    test "the marker fits even just over the limit, and a second pass is a no-op" do
+      for limit <- [1, 2, 3, 4, 40, 45, 46, 48, 99, 100, 256, 4096, 5120, 8192],
+          unit <- ["a", "日", "e\u0301", "\"", "\n"],
+          size <- (limit - 1)..(limit + 1) do
+        text = String.duplicate(unit, size)
+        tool = Message.tool("call_1", text)
+        [out] = Transcript.prune_tool_results([tool], limit)
+
+        if size <= limit do
+          assert out == tool
+          assert Transcript.pruning_edits([tool], limit) == {[], 0}
+        else
+          assert String.valid?(out.content)
+          assert String.length(out.content) <= limit
+          assert byte_size(Jason.encode!(out.content)) < byte_size(Jason.encode!(text))
+          saved = byte_size(text) - byte_size(out.content)
+          assert saved > 0
+          assert Transcript.pruning_edits([tool], limit) == {[{0, out}], saved}
+          assert Transcript.pruning_edits([out], limit) == {[], 0}
+          assert Transcript.prune_tool_results([out], limit) == [out]
+        end
+      end
+    end
+
+    test "the count excludes the marker and accounts for complete multibyte graphemes" do
+      unit = "e\u0301"
+      text = String.duplicate(unit, 4097)
+      [out] = Transcript.prune_tool_results([Message.tool("one", text)], 4096)
+
+      [head, count, tail] =
+        Regex.split(~r/\[\.\.\. | bytes elided by transcript pruning \.\.\.\]/, out.content)
+
+      for piece <- [head, tail] do
+        assert piece != ""
+        assert piece == String.duplicate(unit, String.length(piece))
+      end
+
+      assert String.to_integer(count) == byte_size(text) - byte_size(head) - byte_size(tail)
+    end
+
+    test "batched edits keep original positions and report total bytes saved" do
+      calls = for id <- ~w(a b c), do: %{id: id, name: "check", arguments: %{}}
+      request = Message.assistant("", tool_calls: calls)
+      a = Message.tool("a", String.duplicate("x", 257))
+      b = Message.tool("b", "ok")
+      c = Message.tool("c", String.duplicate("茶", 300))
+      messages = [request, a, b, c]
+
+      assert {[{1, first}, {3, last}], saved} = Transcript.pruning_edits(messages, 256)
+      assert first.tool_call_id == "a"
+      assert last.tool_call_id == "c"
+      assert saved == 257 + 900 - byte_size(first.content) - byte_size(last.content)
+      assert [^request, ^first, ^b, ^last] = Transcript.prune_tool_results(messages, 256)
+    end
+
     test "keeps the head and the tail and names the dropped byte count" do
       head = String.duplicate("H", 4096)
       middle = String.duplicate("M", 50_000)

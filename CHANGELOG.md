@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Tool-result pruning now fits its notice inside `max_result_chars` (Unicode graphemes). Small limits no longer duplicate content, report negative omissions or grow the transcript on repeated requests.
+
 ## [0.27.0] - 2026-12-21
 
 ### Breaking
