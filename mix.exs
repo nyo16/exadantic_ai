@@ -69,12 +69,12 @@ defmodule Nous.MixProject do
       # Direct dep, not just transitive via finch: the backends match
       # `%Mint.TransportError{}` (Nous.HTTP.Backend.Req, Nous.Providers.HTTP),
       # and finch's own `~> 1.8` floor admits releases with published
-      # advisories. Everything before 1.12.0 is affected by at least one of
-      # EEF-CVE-2026-144982 (`partial_chain` skips the hostname check),
-      # -140329 (HTTP/2 CONTINUATION memory), -134902, -144881, -143856 and
-      # -142018; the HTTP/1 ones are reachable through Nous.Tools.WebFetch
-      # from a hostile server.
-      {:mint, "~> 1.12"},
+      # advisories. Everything before 1.12.2 is affected by at least one of
+      # EEF-CVE-2026-155482 (unbounded content-length CPU), -144982
+      # (`partial_chain` skips the hostname check), -140329 (HTTP/2
+      # CONTINUATION memory), -134902, -144881, -143856 and -142018; the HTTP/1
+      # ones are reachable through Nous.Tools.WebFetch from a hostile server.
+      {:mint, "~> 1.12 and >= 1.12.2"},
 
       # Google Cloud auth for Vertex AI (optional — add to your app's deps to unlock)
       {:goth, "~> 1.4", optional: true},
